@@ -385,3 +385,149 @@ func TestStartWithBadBinary(t *testing.T) {
 		t.Fatalf("want KindLocate, got: %v", err)
 	}
 }
+
+// TestWaitIdleWakesOnAbort proves the idle waiter subscribes to
+// agent_settled and wakes when a hung run is aborted.
+func TestWaitIdleWakesOnAbort(t *testing.T) {
+	s := startMockSession(t, "hang")
+
+	hungCtx, cancelHung := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	_, _ = s.PromptAndWait(hungCtx, "go", nil)
+	cancelHung()
+
+	waitCtx, cancelWait := callCtx(t)
+	defer cancelWait()
+	errCh := make(chan error, 1)
+	go func() { errCh <- s.WaitIdle(waitCtx) }()
+	time.Sleep(150 * time.Millisecond) // allow listener registration
+
+	abortCtx, cancelAbort := callCtx(t)
+	if err := s.Abort(abortCtx); err != nil {
+		cancelAbort()
+		t.Fatalf("Abort: %v", err)
+	}
+	cancelAbort()
+
+	select {
+	case err := <-errCh:
+		if err != nil {
+			t.Fatalf("WaitIdle: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("WaitIdle never woke on abort")
+	}
+}
+
+// TestSessionTreeAndRetryWrappers smokes the remaining typed wrappers so
+// every documented command has at least one transport-level test.
+func TestSessionTreeAndRetryWrappers(t *testing.T) {
+	s := startMockSession(t, "")
+	ctx, cancel := callCtx(t)
+	defer cancel()
+
+	if err := s.Compact(ctx, "focus on the tests"); err != nil {
+		t.Fatalf("Compact: %v", err)
+	}
+	frk, err := s.Fork(ctx, "entry-1")
+	if err != nil || frk.Text != "first prompt" || frk.Cancelled {
+		t.Fatalf("Fork = %+v, %v", frk, err)
+	}
+	if cl, err := s.Clone(ctx); err != nil || cl.Cancelled {
+		t.Fatalf("Clone = %+v, %v", cl, err)
+	}
+	if msgs, err := s.ForkMessages(ctx); err != nil || len(msgs) != 0 {
+		t.Fatalf("ForkMessages = %+v, %v", msgs, err)
+	}
+	if err := s.SetAutoRetry(ctx, true); err != nil {
+		t.Fatalf("SetAutoRetry: %v", err)
+	}
+	if err := s.AbortRetry(ctx); err != nil {
+		t.Fatalf("AbortRetry: %v", err)
+	}
+	if err := s.AbortBash(ctx); err != nil {
+		t.Fatalf("AbortBash: %v", err)
+	}
+	if err := s.SetFollowUpMode(ctx, "one-at-a-time"); err != nil {
+		t.Fatalf("SetFollowUpMode: %v", err)
+	}
+	if err := s.SetFollowUpMode(ctx, "bogus"); !IsKind(err, KindInvalid) {
+		t.Fatalf("SetFollowUpMode invalid = %v", err)
+	}
+}
+
+// TestFireAndForgetDeliveredToHandler: notification-class extension records
+// reach an installed handler without going through the dialog path.
+func TestFireAndForgetDeliveredToHandler(t *testing.T) {
+	var mu sync.Mutex
+	notices := 0
+	handler := ExtensionUIFunc(func(ctx context.Context, req ExtensionUIRequest) (ExtensionUIResponse, bool) {
+		if !isDialogMethod(req.Method) {
+			mu.Lock()
+			notices++
+			mu.Unlock()
+		}
+		return ExtensionUIResponse{}, true
+	})
+	s := startMockSession(t, "notify")
+	s.opts.ExtensionUI = handler
+
+	ctx, cancel := callCtx(t)
+	defer cancel()
+	res, err := s.PromptAndWait(ctx, "go", nil)
+	if err != nil || res.Text != "MOCK:go" {
+		t.Fatalf("PromptAndWait = %+v, %v", res, err)
+	}
+
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		mu.Lock()
+		n := notices
+		mu.Unlock()
+		if n >= 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("fire-and-forget notify never reached the handler")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if s.DialogsAutoCancelled() != 0 {
+		t.Fatal("notifications must not count as cancelled dialogs")
+	}
+}
+
+// TestConcurrentCommandsExerciseCorrelator: simultaneous commands must
+// correlate by id, not by arrival order.
+func TestConcurrentCommandsExerciseCorrelator(t *testing.T) {
+	s := startMockSession(t, "")
+	ctx, cancel := callCtx(t)
+	defer cancel()
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 16)
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			var err error
+			switch i % 4 {
+			case 0:
+				_, err = s.State(ctx)
+			case 1:
+				_, err = s.ThinkingLevels(ctx)
+			case 2:
+				_, err = s.Messages(ctx)
+			case 3:
+				_, err = s.Stats(ctx)
+			}
+			errs <- err
+		}(i)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent command failed: %v", err)
+		}
+	}
+}

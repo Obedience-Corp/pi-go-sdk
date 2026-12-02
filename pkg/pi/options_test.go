@@ -190,3 +190,64 @@ func TestClassifyMatrix(t *testing.T) {
 		t.Error("IsKind mismatch")
 	}
 }
+
+func TestPromptPayloadImages(t *testing.T) {
+	payload, err := promptPayload("look", &PromptOptions{
+		StreamingBehavior: "steer",
+		Images: []Image{
+			{Data: []byte{0x89, 0x50, 0x4e, 0x47}, MimeType: "image/png"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("promptPayload: %v", err)
+	}
+	if payload["streamingBehavior"] != "steer" {
+		t.Fatalf("streamingBehavior = %v", payload["streamingBehavior"])
+	}
+	images, ok := payload["images"].([]map[string]any)
+	if !ok || len(images) != 1 {
+		t.Fatalf("images = %#v", payload["images"])
+	}
+	img := images[0]
+	if img["type"] != "image" || img["mimeType"] != "image/png" {
+		t.Fatalf("image envelope = %#v", img)
+	}
+	want := base64Encode([]byte{0x89, 0x50, 0x4e, 0x47})
+	if img["data"] != want {
+		t.Fatalf("data = %v, want %s", img["data"], want)
+	}
+}
+
+func TestDefaultOptionsMergePrecedence(t *testing.T) {
+	base := &RunOptions{
+		Model:     "base-model",
+		Provider:  "base",
+		NoSession: true,
+		Tools:     []string{"read", "grep"},
+		Env:       []string{"BASE=1"},
+	}
+	over := &RunOptions{
+		Model:         "over-model",
+		ThinkingLevel: "high",
+		ExcludeTools:  []string{"bash"},
+		Env:           []string{"OVER=1"},
+	}
+	got := base.mergeLayers(over)
+
+	if got.Model != "over-model" || got.Provider != "base" || got.ThinkingLevel != "high" {
+		t.Fatalf("scalar precedence wrong: %+v", got)
+	}
+	if !got.NoSession {
+		t.Fatal("unset bool in over must keep base value")
+	}
+	if got.Tools == nil || got.ExcludeTools == nil {
+		t.Fatal("nil slices must not wipe the other side")
+	}
+	if strings.Join(got.Env, ",") != "OVER=1" {
+		t.Fatalf("non-nil env in over replaces base: %v", got.Env)
+	}
+	// nil over returns a clone, never the same pointer
+	if got := base.mergeLayers(nil); got == base {
+		t.Fatal("mergeLayers(nil) must return a clone")
+	}
+}

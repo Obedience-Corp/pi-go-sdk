@@ -261,6 +261,13 @@ func (m *mock) setLastText(t string) {
 
 func (m *mock) handlePrompt(id, message string) {
 	switch m.script {
+	case "notify":
+		m.respond(id, "prompt", true, "", map[string]any{"disposition": "started"})
+		m.emit(map[string]any{"type": "extension_ui_request", "id": "note-1",
+			"method": "notify", "message": "running", "notifyType": "info"})
+		m.setStreaming(true)
+		m.emitRun(message)
+		return
 	case "dialog":
 		m.respond(id, "prompt", true, "", map[string]any{"disposition": "started"})
 		dialogID := "dlg-1"
