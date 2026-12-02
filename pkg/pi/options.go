@@ -22,6 +22,11 @@ type RunOptions struct {
 	// --thinking level at startup (off…max). Clamped by pi to the model.
 	ThinkingLevel string
 
+	// AppendSystemPrompt appends host-supplied text to pi's system prompt
+	// (--append-system-prompt). Obey uses it for skills indexes, campaign
+	// orientation, and mode fragments. Applied on every launch.
+	AppendSystemPrompt string
+
 	// Session selection and persistence. At most one "open" form may be set:
 	// SessionID, SessionPath, Continue, or Resume. Fork is exclusive too —
 	// pi rejects these combinations and the SDK validates them up front.
@@ -117,6 +122,9 @@ func (base *RunOptions) mergeLayers(over *RunOptions) *RunOptions {
 	}
 	if over.ThinkingLevel != "" {
 		out.ThinkingLevel = over.ThinkingLevel
+	}
+	if over.AppendSystemPrompt != "" {
+		out.AppendSystemPrompt = over.AppendSystemPrompt
 	}
 	if over.SessionID != "" {
 		out.SessionID = over.SessionID
@@ -261,6 +269,9 @@ func (o *RunOptions) BuildArgs() []string {
 	}
 	if o.ThinkingLevel != "" {
 		add("--thinking", o.ThinkingLevel)
+	}
+	if o.AppendSystemPrompt != "" {
+		add("--append-system-prompt", o.AppendSystemPrompt)
 	}
 	if o.NoTools {
 		add("--no-tools")

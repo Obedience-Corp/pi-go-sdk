@@ -10,19 +10,20 @@ import (
 
 func TestBuildArgsStableOrder(t *testing.T) {
 	opts := &RunOptions{
-		Provider:       "mock",
-		Model:          "mock-model",
-		SessionID:      "s1",
-		SessionDir:     "/sessions",
-		AgentDir:       "/agent",
-		Name:           "testing",
-		ThinkingLevel:  "high",
-		ExcludeTools:   []string{"bash", "write"},
-		Tools:          []string{"read", "grep", "find", "ls"},
-		NoContextFiles: true,
-		Offline:        true,
-		NoApprove:      true,
-		ExtraArgs:      []string{"--verbose"},
+		Provider:           "mock",
+		Model:              "mock-model",
+		SessionID:          "s1",
+		SessionDir:         "/sessions",
+		AgentDir:           "/agent",
+		Name:               "testing",
+		ThinkingLevel:      "high",
+		AppendSystemPrompt: "host context",
+		ExcludeTools:       []string{"bash", "write"},
+		Tools:              []string{"read", "grep", "find", "ls"},
+		NoContextFiles:     true,
+		Offline:            true,
+		NoApprove:          true,
+		ExtraArgs:          []string{"--verbose"},
 	}
 	want := []string{
 		"--provider", "mock",
@@ -32,6 +33,7 @@ func TestBuildArgsStableOrder(t *testing.T) {
 		"--agent-dir", "/agent",
 		"--name", "testing",
 		"--thinking", "high",
+		"--append-system-prompt", "host context",
 		"--tools", "read,grep,find,ls",
 		"--exclude-tools", "bash,write",
 		"--no-context-files",
@@ -227,10 +229,11 @@ func TestDefaultOptionsMergePrecedence(t *testing.T) {
 		Env:       []string{"BASE=1"},
 	}
 	over := &RunOptions{
-		Model:         "over-model",
-		ThinkingLevel: "high",
-		ExcludeTools:  []string{"bash"},
-		Env:           []string{"OVER=1"},
+		Model:              "over-model",
+		ThinkingLevel:      "high",
+		AppendSystemPrompt: "host context",
+		ExcludeTools:       []string{"bash"},
+		Env:                []string{"OVER=1"},
 	}
 	got := base.mergeLayers(over)
 

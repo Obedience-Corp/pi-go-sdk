@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.1] - 2026-12-02
+
+### Added
+
+- `RunOptions.AppendSystemPrompt` (`--append-system-prompt`) for
+  host-controlled additive system-prompt text. First consumer: the Obey
+  `piharness` adapter, which appends the skills index, campaign orientation,
+  and mode fragments on every turn.
+
 ## [0.1.0] - 2026-12-01
 
 First release. Wraps pi `1.7.0` (`pi.TestedPiVersion`).
