@@ -1,0 +1,5 @@
+bin/
+coverage/
+test/mockpi/bin/
+*.exe
+*.test
